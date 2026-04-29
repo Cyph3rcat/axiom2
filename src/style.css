@@ -29,8 +29,8 @@
   --sapphire: #6bc3f0;
   --blue: #7aa8ff;
   --lavender: #b1b9ff;
-  --glass: rgba(8, 10, 14, 0.18);
-  --glass-strong: rgba(5, 6, 10, 0.32);
+  --glass: rgba(8, 10, 14, 0.06);
+  --glass-strong: rgba(5, 6, 10, 0.12);
   --glow: rgba(255, 255, 255, 0.18);
   --glow-strong: rgba(255, 255, 255, 0.32);
   --zoom: 1;
@@ -108,11 +108,30 @@ html, body {
   padding: 32px 14px 14px;
   display: grid;
   grid-template-columns: 1.5fr 1fr 1fr 1.4fr;
-  grid-template-rows: var(--top-row, 160px) 1fr var(--terminal-row, 200px);
+  grid-template-rows: var(--top-row, 160px) 1fr;
   gap: 12px;
   height: 100vh;
   overflow: hidden;
 }
+#page-dashboard.terminal-hidden .terminal {
+  height: 0 !important; min-height: 0 !important; overflow: hidden;
+  padding-top: 0; padding-bottom: 0;
+  border-top-width: 0; border-bottom-width: 0; opacity: 0; pointer-events: none;
+}
+
+/* ── Top panels row ─────────────────────────────────────────── */
+.top-panels {
+  grid-column: 1 / -1; grid-row: 1;
+  display: flex; gap: 12px; min-height: 0;
+}
+.top-panels .upcoming { flex: 1.5; }
+.top-panels .activity { flex: 1; }
+.top-panels .system   { flex: 1; }
+.top-panels .tokens   { flex: 1.4; }
+.top-panels [data-top-panel] { cursor: grab; }
+.top-panels [data-top-panel]:active { cursor: grabbing; }
+.top-panels [data-top-panel].tp-dragging { opacity: 0.35; }
+.top-panels [data-top-panel].tp-over { border-color: rgba(255,255,255,0.35) !important; box-shadow: 0 0 0 1px rgba(255,255,255,0.25), 0 0 20px rgba(255,255,255,0.08) !important; }
 
 /* ── Panels ─────────────────────────────────────────────────── */
 .panel {
@@ -153,7 +172,7 @@ html, body {
 .panel-header .meta { color: var(--overlay0); font-size: 10px; }
 
 /* ── Upcoming ───────────────────────────────────────────────── */
-.upcoming { grid-column: 1; grid-row: 1; }
+.upcoming { min-width: 0; }
 .events { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; flex: 1; }
 .event {
   background: var(--surface0);
@@ -173,7 +192,7 @@ html, body {
 .event .time { color: var(--peach); font-size: 10.5px; font-weight: 500; white-space: nowrap; }
 
 /* ── Activity ───────────────────────────────────────────────── */
-.activity { grid-column: 2; grid-row: 1; }
+.activity { min-width: 0; }
 .ascii-donut {
   flex: 1; display: flex; align-items: center; justify-content: center;
   font-size: 12px; line-height: 1.1; letter-spacing: 0.6px;
@@ -182,7 +201,7 @@ html, body {
 }
 
 /* ── System ─────────────────────────────────────────────────── */
-.system { grid-column: 3; grid-row: 1; }
+.system { min-width: 0; }
 .system-meters { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
 .meter .label-row { display: flex; justify-content: space-between; font-size: 10px; color: var(--overlay1); margin-bottom: 3px; }
 .meter .label-row .name { color: var(--subtext0); }
@@ -194,23 +213,29 @@ html, body {
 .meter.net .bar-fill { background: linear-gradient(to right, rgba(255,255,255,0.45), rgba(255,255,255,0.85)); }
 
 /* ── Tokens ─────────────────────────────────────────────────── */
-.tokens { grid-column: 4; grid-row: 1; }
+.tokens { min-width: 0; }
 .tokens-graph { flex: 1; position: relative; display: flex; flex-direction: column; }
 .tokens svg { width: 100%; height: 100%; display: block; }
 .tokens .legend { display: flex; gap: 12px; font-size: 9.5px; color: var(--overlay1); margin-top: 4px; }
 .tokens .legend .item { display: flex; gap: 4px; align-items: center; }
 .tokens .legend .swatch { width: 8px; height: 2px; border-radius: 1px; }
 
+/* ── Main column (kanban + terminal stack) ───────────────────── */
+.main-column {
+  grid-column: 1 / span 3; grid-row: 2;
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
+}
+
 /* ── Kanban ─────────────────────────────────────────────────── */
 .kanban {
-  grid-column: 1 / span 3; grid-row: 2;
+  flex: 1; min-height: 0;
   display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;
   background: var(--glass);
   backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
   border: 1px solid rgba(255,255,255,0.06); border-radius: 12px;
   padding: 12px; padding-top: 42px; position: relative; overflow: hidden;
   box-shadow: 0 0 0 1px rgba(255,255,255,0.03), 0 10px 32px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04);
-  min-height: 260px; height: 100%;
+  min-height: 260px;
 }
 .kanban-toolbar {
   position: absolute; top: 8px; left: 12px; right: 12px;
@@ -268,8 +293,15 @@ html, body {
 .status-tag.progress { color: var(--peach); }
 .status-tag.done { color: var(--green); }
 
+/* ── Side column (habits + keys, spans rows 2-3) ───────────── */
+.side-column {
+  grid-column: 4; grid-row: 2;
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
+}
+
 /* ── Habits ─────────────────────────────────────────────────── */
-.habits { grid-column: 4; grid-row: 2; }
+.habits { flex: 1; min-height: 0; }
+.habits-toolbar { display: flex; gap: 6px; margin-bottom: 8px; flex-shrink: 0; }
 .habit-list { display: flex; flex-direction: column; gap: 5px; }
 .habit-card {
   background: var(--surface0); padding: 8px 10px; border-radius: 8px;
@@ -303,14 +335,15 @@ html, body {
 
 /* ── Terminal ───────────────────────────────────────────────── */
 .terminal {
-  grid-column: 1 / span 3; grid-row: 3;
+  flex-shrink: 0;
+  height: var(--terminal-row, 200px);
   background: var(--glass-strong);
   backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
   border: 1px solid rgba(255,255,255,0.06); border-radius: 12px;
   padding: 18px 14px 12px; font-size: 12px;
   display: flex; flex-direction: column;
   box-shadow: 0 0 0 1px rgba(255,255,255,0.03), 0 12px 32px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04);
-  min-height: 180px; transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.18s, height 0.22s ease;
   position: relative;
 }
 .terminal .resize-handle {
@@ -346,7 +379,7 @@ html, body {
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ── Nav helper ─────────────────────────────────────────────── */
-.nav-helper { grid-column: 4; grid-row: 3; }
+.nav-helper { flex-shrink: 0; }
 .nav-helper-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .key-row { display: flex; gap: 5px; }
 .key {
@@ -377,7 +410,7 @@ html, body {
   border-left: 1px solid rgba(255,255,255,0.08);
   box-shadow: -12px 0 40px rgba(0,0,0,0.6);
   transform: translateX(100%); transition: transform 0.25s ease; z-index: 9;
-  display: flex; flex-direction: column; padding: 16px 16px 0;
+  display: flex; flex-direction: column; padding: 16px 16px 52px;
 }
 .notes-panel.active { transform: translateX(0); }
 .notes-panel h3 { font-size: 12.5px; color: var(--subtext0); margin-bottom: 10px; flex-shrink: 0; }
@@ -389,12 +422,15 @@ html, body {
 }
 .notes-panel textarea:focus { border-color: rgba(255,255,255,0.18); }
 .notes-preview {
-  flex: 1; display: none; overflow-y: auto;
+  display: none; overflow-y: auto;
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
   border-radius: 10px; padding: 14px;
   color: var(--subtext1); font-size: 12.5px; line-height: 1.7;
   min-height: 0;
 }
+/* Live preview: textarea shrinks to top portion, preview fills the rest */
+.notes-panel.render-mode textarea { flex: 2; }
+.notes-panel.render-mode .notes-preview { display: block; flex: 3; margin-top: 8px; }
 .notes-preview h1, .notes-preview h2, .notes-preview h3 { color: var(--text); margin: 10px 0 4px; }
 .notes-preview code { background: var(--surface0); padding: 1px 5px; border-radius: 4px; color: var(--green); font-family: inherit; }
 .notes-preview pre { background: var(--surface0); padding: 10px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
@@ -404,23 +440,28 @@ html, body {
 .notes-preview blockquote { border-left: 2px solid var(--surface2); padding-left: 10px; color: var(--overlay1); margin: 6px 0; }
 .notes-empty { color: var(--overlay0); font-style: italic; }
 .notes-statusbar {
-  flex-shrink: 0; height: 32px;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 4px;
-  border-top: 1px solid rgba(255,255,255,0.05);
-  margin-top: 8px;
-  font-size: 10px; color: var(--overlay0);
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 10px;
+  background: rgba(6, 8, 12, 0.82);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px; padding: 5px 14px;
+  font-size: 10px; color: var(--overlay1);
+  white-space: nowrap; z-index: 2;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
 }
-.notes-mode {
-  display: inline-flex; align-items: center; gap: 5px;
-  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 5px; padding: 3px 8px;
-  cursor: pointer; transition: background 0.12s, color 0.12s;
+.notes-mode-badge {
+  color: var(--subtext0); font-size: 10px; cursor: pointer;
+  transition: color 0.12s;
 }
-.notes-mode::before { content: '◈'; font-size: 8px; opacity: 0.6; }
-.notes-mode:hover { background: rgba(255,255,255,0.09); color: var(--subtext0); }
-.notes-mode.active { color: var(--text); background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.18); }
-.notes-wordcount { font-size: 9.5px; color: var(--overlay0); }
+.notes-mode-badge:hover { color: var(--text); }
+.notes-mode-badge.active { color: var(--green); }
+.notes-sb-divider { color: var(--overlay0); }
+.notes-sb-hint {
+  color: var(--overlay0); font-size: 9px;
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 4px;
+  padding: 1px 5px; background: rgba(255,255,255,0.04);
+}
 
 /* ── Vault page ─────────────────────────────────────────────── */
 #page-vault {
@@ -496,10 +537,12 @@ html, body {
     overflow-y: auto;
   }
   html, body { overflow-y: auto; }
-  .upcoming, .activity, .system, .tokens, .kanban, .habits, .terminal, .nav-helper {
+  .main-column, .side-column,
+  .upcoming, .activity, .system, .tokens, .habits, .nav-helper {
     grid-column: 1; grid-row: auto;
   }
-  .kanban { grid-template-columns: 1fr; }
-  .terminal { min-height: 200px; }
+  .main-column { flex-direction: column; }
+  .kanban { grid-template-columns: 1fr; min-height: 300px; }
+  .terminal { height: var(--terminal-row, 200px); min-height: 160px; }
   .vault-grid { columns: 1; }
 }

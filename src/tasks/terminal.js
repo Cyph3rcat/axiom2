@@ -1,6 +1,7 @@
 import { state, escapeHtml } from './state.js'
 import { selection, renderKanban } from './kanban.js'
 import { saveState } from './state.js'
+import { renderHabits } from './habits.js'
 import { openNotes } from './notes.js'
 import { markdownToHtml } from '../vault/markdown.js'
 import { emit } from '../core/eventbus.js'
@@ -25,7 +26,44 @@ export function renderTerminal() {
   if (!root || !title) return
   let lines = []
 
-  if (focusedPanel === 'terminal' && selection.editingCardId) {
+  if (focusedPanel === 'terminal' && selection.editingHabitId) {
+    const habit = state.habits.find(x => x.id === selection.editingHabitId)
+    if (!habit) {
+      selection.editingHabitId = null
+    } else {
+      title.textContent = `~/dashboard/habit/${habit.id} $`
+      lines.push(termLine([['prompt', '$'], ['', `edit habit #${habit.id}`]]))
+      lines.push(termLine([['arrow', '>'], ['selected', 'name:'], ['edit-input', habit.name]]))
+      lines.push(termLine([['dim', '  '], ['key', 'enter'], ['dim', ' save  '], ['key', 'esc'], ['dim', ' cancel']]))
+      root.innerHTML = lines.join('\n')
+      const inp = root.querySelector('.term-edit-input')
+      if (inp) {
+        inp.focus()
+        inp.setSelectionRange(inp.value.length, inp.value.length)
+        inp.addEventListener('keydown', async e => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            habit.name = inp.value.trim() || habit.name
+            selection.editingHabitId = null
+            await saveState()
+            renderHabits()
+            emit('panel:focus', 'habits')
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            if (!habit.name) {
+              state.habits = state.habits.filter(x => x.id !== habit.id)
+              await saveState()
+              renderHabits()
+            }
+            selection.editingHabitId = null
+            renderTerminal()
+          }
+          e.stopPropagation()
+        })
+      }
+      return
+    }
+  } else if (focusedPanel === 'terminal' && selection.editingCardId) {
     const card = state.tasks.find(x => x.id === selection.editingCardId)
     if (!card) {
       selection.editingCardId = null
@@ -53,7 +91,10 @@ export function renderTerminal() {
       [sel === 'description' ? 'selected' : '', 'description:'],
       ['', card.description ? card.description.split('\n')[0] : '(empty)']
     ]))
-    if (card.description) lines.push(termLineRaw(markdownToHtml(card.description)))
+    if (card.description) {
+      lines.push(termLine([['dim', '  ────────────────────────']]))
+      lines.push(termLineRaw(markdownToHtml(card.description)))
+    }
     lines.push(termLine([
       ['dim', '  '], ['key', '↑ ↓'], ['dim', ' switch field  '],
       ['key', 'enter'], ['dim', ' edit  '], ['key', 'esc'], ['dim', ' back']
@@ -66,7 +107,10 @@ export function renderTerminal() {
       lines.push(termLine([['arrow', '>'], ['', 'title:'], ['', t.title]]))
       lines.push(termLine([['arrow', '>'], ['', 'status:'], ['status-' + t.col, t.col === 'progress' ? 'in progress' : t.col]]))
       lines.push(termLine([['arrow', '>'], ['', 'desc:'], ['dim', t.description ? '...' : '(no description)']]))
-      if (t.description) lines.push(termLineRaw(markdownToHtml(t.description)))
+      if (t.description) {
+        lines.push(termLine([['dim', '  ────────────────────────']]))
+        lines.push(termLineRaw(markdownToHtml(t.description)))
+      }
       lines.push(termLine([
         ['dim', '  '], ['key', '← →'], ['dim', ' move col  '],
         ['key', '↑ ↓'], ['dim', ' cards  '], ['key', 'enter'], ['dim', ' edit  '],
@@ -129,14 +173,15 @@ export function renderTerminal() {
 
 export async function handleTerminalKey(e) {
   if (!selection.editingCardId || selection.editingField) return
+  const key = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' }[e.key] ?? e.key
   const fields = ['title', 'status', 'description']
-  if (e.key === 'ArrowUp') {
+  if (key === 'ArrowUp' || key === 'ArrowLeft') {
     e.preventDefault()
     selection.termFieldIdx = (selection.termFieldIdx - 1 + fields.length) % fields.length
-  } else if (e.key === 'ArrowDown') {
+  } else if (key === 'ArrowDown' || key === 'ArrowRight') {
     e.preventDefault()
     selection.termFieldIdx = (selection.termFieldIdx + 1) % fields.length
-  } else if (e.key === 'Enter') {
+  } else if (key === 'Enter') {
     e.preventDefault()
     const field = fields[selection.termFieldIdx]
     const card = state.tasks.find(x => x.id === selection.editingCardId)

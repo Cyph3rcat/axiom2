@@ -6,11 +6,11 @@ import { loadState, state, saveState } from './tasks/state.js'
 import { renderKanban, selection, handleKanbanKey } from './tasks/kanban.js'
 import { renderHabits, handleHabitKey } from './tasks/habits.js'
 import { renderTerminal, handleTerminalKey, setFocusedPanel, getFocusedPanel } from './tasks/terminal.js'
-import { initNotes, closeNotes, isNotesOpen } from './tasks/notes.js'
+import { initNotes, closeNotes, isNotesOpen, updateNotesForCard } from './tasks/notes.js'
 import {
   initDotGrid, renderUpcoming, renderActivity, renderSystem, renderTokens,
   tickSystem, tickStatus, applySavedSizes, applySavedZoom, initResizeHandles,
-  handleZoomKey, flashKey,
+  handleZoomKey, flashKey, initTopPanelDrag, applyTopPanelOrder,
 } from './tasks/dashboard.js'
 import { renderVaultPage } from './vault/index.js'
 
@@ -46,8 +46,14 @@ document.querySelectorAll('[data-panel]').forEach(el => {
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'])
 document.addEventListener('keydown', e => {
   const active = document.activeElement
-  if (active?.classList.contains('term-edit-input') || active?.id === 'notes-input') return
+  if (active?.classList.contains('term-edit-input')) return
+  // Notes panel handles its own keys via stopPropagation — nothing reaches here when it's open.
 
+  if (e.ctrlKey && e.key === '`') {
+    e.preventDefault()
+    document.getElementById('page-dashboard')?.classList.toggle('terminal-hidden')
+    return
+  }
   if (e.ctrlKey && ['+', '=', '-', '0'].includes(e.key)) {
     e.preventDefault(); handleZoomKey(e.key); return
   }
@@ -74,14 +80,25 @@ document.addEventListener('keydown', e => {
   if (/^[1-7]$/.test(e.key)) { emit('panel:focus', PANEL_ORDER[Number(e.key) - 1]); return }
 
   const panel = getFocusedPanel()
-  if (panel === 'kanban') handleKanbanKey(e)
-  else if (panel === 'habits') handleHabitKey(e)
+  if (panel === 'kanban') {
+    const prevId = selection.kanbanCardId
+    handleKanbanKey(e)
+    if (isNotesOpen() && selection.kanbanCardId !== prevId) {
+      if (!selection.kanbanCardId) {
+        closeNotes(false)
+      } else {
+        const nc = state.tasks.find(x => x.id === selection.kanbanCardId)
+        if (nc) { updateNotesForCard(nc); saveState() }
+      }
+    }
+  } else if (panel === 'habits') handleHabitKey(e)
   else if (panel === 'terminal') handleTerminalKey(e)
 })
 
 // ── Toolbar buttons ──────────────────────────────────────────
 document.getElementById('btn-new')?.addEventListener('click', e => {
   e.stopPropagation()
+  document.getElementById('page-dashboard')?.classList.remove('terminal-hidden')
   const id = 't' + Date.now().toString(36)
   state.tasks.push({ id, title: '', description: '', col: 'todo', created: Date.now(), noteId: null })
   selection.kanbanCardId = id; selection.editingCardId = id
@@ -100,6 +117,25 @@ document.getElementById('btn-archive')?.addEventListener('click', e => {
   if (selection.kanbanCardId) {
     const t = state.tasks.find(x => x.id === selection.kanbanCardId)
     if (t) { t.col = 'done'; selection.kanbanCardId = null; saveState(); renderKanban(); renderTerminal() }
+  }
+})
+
+document.getElementById('btn-new-habit')?.addEventListener('click', e => {
+  e.stopPropagation()
+  const id = 'h' + Date.now().toString(36)
+  state.habits.push({ id, name: '', icon: '', done: false, streak: 0, history: Array(7).fill('none') })
+  selection.habitIdx = state.habits.length - 1
+  selection.editingHabitId = id
+  saveState(); renderHabits(); emit('panel:focus', 'terminal')
+})
+document.getElementById('btn-shred-habit')?.addEventListener('click', e => {
+  e.stopPropagation()
+  const h = state.habits[selection.habitIdx]
+  if (h) {
+    if (selection.editingHabitId === h.id) selection.editingHabitId = null
+    state.habits = state.habits.filter(x => x.id !== h.id)
+    selection.habitIdx = Math.min(selection.habitIdx, state.habits.length - 1)
+    saveState(); renderHabits(); emit('terminal:render', null)
   }
 })
 
@@ -127,13 +163,14 @@ async function boot() {
   initTheme()
   applySavedZoom()
   applySavedSizes()
+  applyTopPanelOrder()
   await loadState()
   initDotGrid()
   initNotes()
   initResizeHandles()
+  initTopPanelDrag()
   setInterval(tickSystem, 1400)
   setInterval(tickStatus, 1000)
-  setInterval(renderActivity, 800)
   tickStatus()
   initRouter()
 }

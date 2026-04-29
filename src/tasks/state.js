@@ -19,10 +19,10 @@ const defaultState = {
     { id: 't4', title: 'sketch dashboard layout', description: '', col: 'done', created: Date.now(), noteId: null },
   ],
   habits: [
-    { id: 'h1', name: 'gym', icon: '◈', done: false, streak: 12, history: genHistory(12) },
-    { id: 'h2', name: 'walk 8k steps', icon: '◈', done: true, streak: 23, history: genHistory(23) },
-    { id: 'h3', name: 'cook at home', icon: '◈', done: false, streak: 5, history: genHistory(5) },
-    { id: 'h4', name: 'read 30 min', icon: '◈', done: false, streak: 8, history: genHistory(8) },
+    { id: 'h1', name: 'gym', icon: '', done: false, streak: 12, history: genHistory(12) },
+    { id: 'h2', name: 'walk 8k steps', icon: '', done: true, streak: 23, history: genHistory(23) },
+    { id: 'h3', name: 'cook at home', icon: '', done: false, streak: 5, history: genHistory(5) },
+    { id: 'h4', name: 'read 30 min', icon: '', done: false, streak: 8, history: genHistory(8) },
   ],
   events: [
     { time: '10:00', name: 'standup w/ team', venue: 'zoom', when: 'now' },

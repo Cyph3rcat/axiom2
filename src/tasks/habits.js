@@ -2,6 +2,8 @@ import { state, saveState, escapeHtml } from './state.js'
 import { selection } from './kanban.js'
 import { emit } from '../core/eventbus.js'
 
+let lastDTime = 0
+
 export function renderHabits() {
   const root = document.getElementById('habit-list')
   if (!root) return
@@ -11,7 +13,7 @@ export function renderHabits() {
     div.className = 'habit-card' + (h.done ? ' done' : '') + (i === selection.habitIdx ? ' selected' : '')
     div.dataset.id = h.id
     div.innerHTML = `
-      <div class="habit-name"><span class="habit-icon">${h.done ? '◆' : h.icon}</span>${escapeHtml(h.name)}</div>
+      <div class="habit-name">${escapeHtml(h.name)}</div>
       <div class="habit-streak-num">${h.streak}d</div>`
     div.addEventListener('click', e => {
       e.stopPropagation()
@@ -52,13 +54,14 @@ export function renderHabits() {
 }
 
 export async function handleHabitKey(e) {
-  if (e.key === 'ArrowUp') {
+  const key = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' }[e.key] ?? e.key
+  if (key === 'ArrowUp') {
     e.preventDefault()
     selection.habitIdx = (selection.habitIdx - 1 + state.habits.length) % state.habits.length
-  } else if (e.key === 'ArrowDown') {
+  } else if (key === 'ArrowDown') {
     e.preventDefault()
     selection.habitIdx = (selection.habitIdx + 1) % state.habits.length
-  } else if (e.key === 'Enter') {
+  } else if (key === 'Enter') {
     e.preventDefault()
     const h = state.habits[selection.habitIdx]
     if (!h.history || h.history.length !== 7) h.history = Array(7).fill('none')
@@ -66,6 +69,19 @@ export async function handleHabitKey(e) {
     h.history[6] = h.done ? 'full' : 'none'
     if (h.done) burstFrom(document.querySelector(`.habit-card[data-id="${h.id}"]`))
     await saveState()
+  } else if (e.key === 'd') {
+    const now = Date.now()
+    if (now - lastDTime < 400) {
+      const h = state.habits[selection.habitIdx]
+      if (h) {
+        state.habits = state.habits.filter(x => x.id !== h.id)
+        selection.habitIdx = Math.min(selection.habitIdx, state.habits.length - 1)
+        lastDTime = 0
+        await saveState()
+      }
+    } else {
+      lastDTime = now
+    }
   } else return
   renderHabits()
   emit('terminal:render', null)

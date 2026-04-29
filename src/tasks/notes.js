@@ -18,12 +18,21 @@ export function initNotes() {
   overlay.addEventListener('click', () => closeNotes(true))
   modeEl?.addEventListener('click', () => toggleMode())
 
-  input.addEventListener('keydown', e => {
+  // Stop all key events from bubbling out of the panel — prevents global panel
+  // shortcuts (Tab cycling, j/k navigation, etc.) from firing while notes is open.
+  panel.addEventListener('keydown', e => {
+    e.stopPropagation()
     if (e.key === 'Escape') { e.preventDefault(); closeNotes(true) }
-    if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); toggleMode() }
+    else if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); toggleMode() }
+    // Plain Tab: let the browser handle it normally inside the panel (focus/indent)
   })
 
-  input.addEventListener('input', () => updateWordCount())
+  input.addEventListener('input', () => {
+    updateWordCount()
+    if (notesMode === 'render') {
+      preview.innerHTML = markdownToHtml(input.value) || '<span class="notes-empty">nothing here yet</span>'
+    }
+  })
 }
 
 function toggleMode() {
@@ -33,18 +42,17 @@ function toggleMode() {
 
 function applyMode() {
   if (notesMode === 'render') {
+    // Live preview: textarea stays editable on top, rendered preview below.
     preview.innerHTML = markdownToHtml(input.value) || '<span class="notes-empty">nothing here yet</span>'
-    input.style.display = 'none'
     preview.style.display = 'block'
-    modeEl.textContent = 'render'
-    modeEl.classList.add('active')
+    panel.classList.add('render-mode')
+    if (modeEl) { modeEl.textContent = 'live'; modeEl.classList.add('active') }
   } else {
-    input.style.display = ''
     preview.style.display = 'none'
-    input.focus()
-    modeEl.textContent = 'source'
-    modeEl.classList.remove('active')
+    panel.classList.remove('render-mode')
+    if (modeEl) { modeEl.textContent = 'source'; modeEl.classList.remove('active') }
   }
+  input.focus()
   updateWordCount()
 }
 
@@ -65,6 +73,21 @@ export function openNotes(card) {
   updateWordCount()
 }
 
+// Update panel content for a different card without closing/reopening.
+export function updateNotesForCard(card) {
+  if (!panel?.classList.contains('active')) return
+  const old = state.tasks.find(x => x.id === selection.editingCardId)
+  if (old) old.description = input.value.trim()
+  selection.editingCardId = card.id
+  title.textContent = `notes: ${card.title || card.id}`
+  input.value = card.description || ''
+  if (notesMode === 'render') {
+    preview.innerHTML = markdownToHtml(input.value) || '<span class="notes-empty">nothing here yet</span>'
+  }
+  input.focus()
+  updateWordCount()
+}
+
 export function closeNotes(save) {
   if (!panel?.classList.contains('active')) return false
   const card = state.tasks.find(x => x.id === selection.editingCardId)
@@ -77,6 +100,7 @@ export function closeNotes(save) {
   selection.editingField = null
   renderKanban()
   emit('terminal:render', null)
+  requestAnimationFrame(() => { document.querySelector('.terminal')?.focus() })
   return true
 }
 

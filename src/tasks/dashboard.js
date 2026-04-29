@@ -194,3 +194,57 @@ export function flashKey(k) {
   el.classList.add('pressed')
   setTimeout(() => el.classList.remove('pressed'), 120)
 }
+
+// ── Top panel drag reorder ───────────────────────────────────
+const TOP_ORDER_KEY = 'dashboard.topPanelOrder'
+
+export function applyTopPanelOrder() {
+  const saved = localStorage.getItem(TOP_ORDER_KEY)
+  if (!saved) return
+  try {
+    const order = JSON.parse(saved)
+    const container = document.querySelector('.top-panels')
+    if (!container) return
+    order.forEach(name => {
+      const el = container.querySelector(`[data-top-panel="${name}"]`)
+      if (el) container.appendChild(el)
+    })
+  } catch {}
+}
+
+export function initTopPanelDrag() {
+  const container = document.querySelector('.top-panels')
+  if (!container) return
+  let dragEl = null
+
+  container.querySelectorAll('[data-top-panel]').forEach(el => {
+    el.setAttribute('draggable', 'true')
+
+    el.addEventListener('dragstart', e => {
+      dragEl = el
+      e.dataTransfer.effectAllowed = 'move'
+      requestAnimationFrame(() => el.classList.add('tp-dragging'))
+    })
+
+    el.addEventListener('dragend', () => {
+      el.classList.remove('tp-dragging')
+      container.querySelectorAll('[data-top-panel]').forEach(p => p.classList.remove('tp-over'))
+      dragEl = null
+      const order = Array.from(container.querySelectorAll('[data-top-panel]')).map(p => p.dataset.topPanel)
+      localStorage.setItem(TOP_ORDER_KEY, JSON.stringify(order))
+    })
+
+    el.addEventListener('dragover', e => {
+      e.preventDefault()
+      if (!dragEl || dragEl === el) return
+      container.querySelectorAll('[data-top-panel]').forEach(p => p.classList.remove('tp-over'))
+      el.classList.add('tp-over')
+      const rect = el.getBoundingClientRect()
+      if (e.clientX < rect.left + rect.width / 2) container.insertBefore(dragEl, el)
+      else container.insertBefore(dragEl, el.nextElementSibling)
+    })
+
+    el.addEventListener('dragleave', () => el.classList.remove('tp-over'))
+    el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('tp-over') })
+  })
+}

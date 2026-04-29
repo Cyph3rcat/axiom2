@@ -5,6 +5,7 @@ export const selection = {
   kanbanCardId: null,
   habitIdx: 0,
   editingCardId: null,
+  editingHabitId: null,
   termFieldIdx: 0,
   editingField: null,
 }
@@ -52,6 +53,7 @@ export function renderKanban() {
 }
 
 let dragId = null
+let lastDTime = 0
 
 function onCardDragStart(e) {
   dragId = e.currentTarget.dataset.id
@@ -111,6 +113,7 @@ function reorderColumn(tasks, col, ids) {
 }
 
 export async function handleKanbanKey(e) {
+  const key = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' }[e.key] ?? e.key
   const byCol = {
     todo: state.tasks.filter(t => t.col === 'todo'),
     progress: state.tasks.filter(t => t.col === 'progress'),
@@ -122,24 +125,24 @@ export async function handleKanbanKey(e) {
     if (t) { curCol = t.col; curIdx = byCol[curCol].findIndex(x => x.id === t.id) }
   }
   const cols = ['todo', 'progress', 'done']
-  if (e.key === 'ArrowUp') {
+  if (key === 'ArrowUp') {
     e.preventDefault()
     const list = byCol[curCol]; if (!list.length) return
     selection.kanbanCardId = list[(curIdx - 1 + list.length) % list.length].id
-  } else if (e.key === 'ArrowDown') {
+  } else if (key === 'ArrowDown') {
     e.preventDefault()
     const list = byCol[curCol]; if (!list.length) return
     selection.kanbanCardId = list[(curIdx + 1) % list.length].id
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
     e.preventDefault()
     let ci = cols.indexOf(curCol)
     for (let step = 0; step < 3; step++) {
-      ci = e.key === 'ArrowLeft' ? (ci - 1 + 3) % 3 : (ci + 1) % 3
+      ci = key === 'ArrowLeft' ? (ci - 1 + 3) % 3 : (ci + 1) % 3
       if (byCol[cols[ci]].length > 0) break
     }
     const list = byCol[cols[ci]]
     if (list.length) selection.kanbanCardId = list[Math.min(curIdx, list.length - 1)].id
-  } else if (e.key === 'Enter') {
+  } else if (key === 'Enter') {
     e.preventDefault()
     if (selection.kanbanCardId) {
       selection.editingCardId = selection.kanbanCardId
@@ -152,19 +155,25 @@ export async function handleKanbanKey(e) {
     const t = state.tasks.find(x => x.id === selection.kanbanCardId)
     if (t) { const ci = cols.indexOf(t.col); t.col = cols[(ci + 1) % 3]; await saveState() }
   } else if (e.key === 'n') {
+    document.getElementById('page-dashboard')?.classList.remove('terminal-hidden')
     const id = 't' + Date.now().toString(36)
-    state.tasks.push({ id, title: 'new task', description: '', col: 'todo', created: Date.now(), noteId: null })
+    state.tasks.push({ id, title: '', description: '', col: 'todo', created: Date.now(), noteId: null })
     selection.kanbanCardId = id
     selection.editingCardId = id
     selection.termFieldIdx = 0
-    selection.editingField = null
+    selection.editingField = 'title'
     emit('panel:focus', 'terminal')
     await saveState()
   } else if (e.key === 'd') {
-    if (selection.kanbanCardId) {
+    const now = Date.now()
+    if (now - lastDTime < 400 && selection.kanbanCardId) {
       state.tasks = state.tasks.filter(x => x.id !== selection.kanbanCardId)
       selection.kanbanCardId = null
+      lastDTime = 0
       await saveState()
+    } else {
+      lastDTime = now
+      return
     }
   } else return
   renderKanban()
