@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>~/dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      /* Catppuccin Macchiato (higher contrast) */
+      --base: #151726;
+      --mantle: #1a1d2e;
+      --crust: #0f111b;
+      --surface0: #2b2f45;
+      --surface1: #3a3f5a;
+      --surface2: #4b516f;
+      --text: #e7e9ff;
+      --subtext1: #c9cfee;
+      --subtext0: #b2b8dd;
+      --overlay2: #9ea6c7;
+      --overlay1: #8b93b6;
+      --overlay0: #727aa0;
+      --rosewater: #f6d7d2;
+      --flamingo: #f3baba;
+      --pink: #f6aee6;
+      --mauve: #c18bff;
+      --red: #ff6b7e;
+      --maroon: #f0808a;
+      --peach: #ff9f6e;
+      --yellow: #ffd37a;
+      --green: #8ff0a4;
+      --teal: #72e6d2;
+      --sky: #77dbf2;
+      --sapphire: #6bc3f0;
+      --blue: #7aa8ff;
+      --lavender: #b1b9ff;
+      --glass: rgba(18, 20, 34, 0.34);
+      --glass-strong: rgba(12, 14, 22, 0.55);
+      --glow: rgba(255, 255, 255, 0.18);
+      --glow-strong: rgba(255, 255, 255, 0.32);
+      --zoom: 1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      background: var(--base);
+      color: var(--text);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: calc(12.8px * var(--zoom));
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection {
+      background: var(--mauve);
+      color: var(--crust);
+    }
+
+    #dot-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .dashboard {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1.4fr;
+      grid-template-rows: var(--top-row, 160px) var(--kanban-row, 1fr) var(--terminal-row, 200px);
+      gap: 12px;
+    }
+
+    /* Status bar at the very top — like a tmux/i3 bar */
+    .statusbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      height: 22px;
+      background: var(--crust);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 12px;
+      font-size: 10.5px;
+      color: var(--overlay1);
+      border-bottom: 1px solid var(--surface0);
+    }
+
+    .statusbar .left,
+    .statusbar .right {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .statusbar .seg {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .statusbar .seg .k {
+      color: var(--green);
+    }
+
+    .statusbar .seg .v {
+      color: var(--text);
+    }
+
+    .statusbar a {
+      color: var(--blue);
+      text-decoration: none;
+    }
+
+    .statusbar a:hover {
+      color: var(--sky);
+    }
+
+    .statusbar .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 0.4;
+      }
+
+      50% {
+        opacity: 1;
+      }
+    }
+
+    .dashboard {
+      padding-top: 32px;
+    }
+
+    .panel {
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--surface0);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+      box-shadow: 0 0 0 1px rgba(122, 168, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel.focused,
+    .kanban.focused,
+    .terminal.focused {
+      border-color: rgba(255, 255, 255, 0.75);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 22px var(--glow-strong);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--overlay1);
+      text-transform: lowercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--surface0);
+      flex-shrink: 0;
+    }
+
+    .panel-header .title {
+      color: var(--subtext0);
+    }
+
+    .panel-header .title::before {
+      content: '~/';
+      color: var(--green);
+      margin-right: 2px;
+    }
+
+    .panel-header .meta {
+      color: var(--overlay0);
+      font-size: 10px;
+    }
+
+    /* ============== Upcoming ============== */
+    .upcoming {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .events {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .event {
+      background: var(--surface0);
+      border-left: 2px solid var(--blue);
+      padding: 6px 10px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: transform 0.12s, background 0.12s;
+    }
+
+    .event:hover {
+      background: var(--surface1);
+      transform: translateX(2px);
+    }
+
+    .event.now {
+      border-left-color: var(--peach);
+      animation: nowPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes nowPulse {
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(245, 169, 127, 0);
+      }
+
+      50% {
+        box-shadow: 0 0 0 2px rgba(245, 169, 127, 0.3);
+      }
+    }
+
+    .event .name {
+      color: var(--text);
+      font-size: 11.5px;
+    }
+
+    .event .venue {
+      color: var(--overlay1);
+      font-size: 9.5px;
+      margin-top: 1px;
+    }
+
+    .event .time {
+      color: var(--peach);
+      font-size: 10.5px;
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* ============== Activity (ASCII donut) ============== */
+    .activity {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .ascii-donut {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      line-height: 1.1;
+      letter-spacing: 0.6px;
+      color: rgba(255, 255, 255, 0.75);
+      text-align: center;
+      white-space: pre;
+      text-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+    }
+
+    /* ============== System (CPU/RAM) ============== */
+    .system {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    .system-meters {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .meter .label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--overlay1);
+      margin-bottom: 3px;
+    }
+
+    .meter .label-row .name {
+      color: var(--subtext0);
+    }
+
+    .meter .label-row .val {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter .bar-bg {
+      background: var(--surface0);
+      height: 5px;
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .meter .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .meter.cpu .bar-fill {
+      background: linear-gradient(to right, var(--green), var(--teal));
+    }
+
+    .meter.ram .bar-fill {
+      background: linear-gradient(to right, var(--sapphire), var(--blue));
+    }
+
+    .meter.net .bar-fill {
+      background: linear-gradient(to right, var(--mauve), var(--pink));
+    }
+
+    /* ============== Tokens (fake graph) ============== */
+    .tokens {
+      grid-column: 4;
+      grid-row: 1;
+    }
+
+    .tokens-graph {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tokens svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .tokens .legend {
+      display: flex;
+      gap: 12px;
+      font-size: 9.5px;
+      color: var(--overlay1);
+      margin-top: 4px;
+    }
+
+    .tokens .legend .item {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .tokens .legend .swatch {
+      width: 8px;
+      height: 2px;
+      border-radius: 1px;
+    }
+
+    /* ============== Kanban ============== */
+    .kanban {
+      grid-column: 1 / span 3;
+      grid-row: 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--surface0);
+      border-radius: 12px;
+      padding: 12px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      box-shadow: 0 0 0 1px rgba(122, 168, 255, 0.05), 0 10px 26px rgba(0, 0, 0, 0.38);
+      min-height: 260px;
+      height: 100%;
+      padding-top: 42px;
+    }
+
+    .kanban::before {
+      content: '';
+      position: absolute;
+      inset: 10px;
+      border-radius: 10px;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    }
+
+    .kanban-toolbar {
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+      z-index: 2;
+    }
+
+    .kb-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(20, 24, 38, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 10.5px;
+      border-radius: 8px;
+      padding: 4px 8px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+    }
+
+    .kb-btn:hover {
+      border-color: rgba(255, 255, 255, 0.4);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+      transform: translateY(-1px);
+    }
+
+    .kb-btn:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .kb-icon {
+      width: 12px;
+      height: 12px;
+      display: inline-block;
+      background-size: 12px 12px;
+      background-repeat: no-repeat;
+    }
+
+    .kb-plus {
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M6 2v8M2 6h8' stroke='white' stroke-width='1.4' stroke-linecap='round'/></svg>");
+    }
+
+    .kb-shred {
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M3 3l6 6M9 3L3 9' stroke='white' stroke-width='1.4' stroke-linecap='round'/></svg>");
+    }
+
+    .kb-archive {
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><rect x='2' y='3' width='8' height='6' rx='1.2' stroke='white' stroke-width='1.2' fill='none'/><path d='M4 5h4' stroke='white' stroke-width='1.2' stroke-linecap='round'/></svg>");
+    }
+
+    .kanban-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+      padding-right: 8px;
+    }
+
+    .kanban-col:not(:last-child) {
+      border-right: 1px solid rgba(122, 168, 255, 0.15);
+    }
+
+    .kanban-col-header {
+      font-size: 12px;
+      text-transform: lowercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--surface0);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kanban-col-header .col-title::before {
+      content: '> ';
+      opacity: 0.5;
+    }
+
+    .kanban-col[data-col="todo"] .kanban-col-header .col-title {
+      color: var(--red);
+    }
+
+    .kanban-col[data-col="progress"] .kanban-col-header .col-title {
+      color: var(--peach);
+    }
+
+    .kanban-col[data-col="done"] .kanban-col-header .col-title {
+      color: var(--green);
+    }
+
+    .kanban-col-header .count {
+      color: var(--overlay0);
+      font-size: 10px;
+    }
+
+    .kanban-cards {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      padding-right: 2px;
+      min-height: 0;
+    }
+
+    .card {
+      background: rgba(26, 30, 48, 0.35);
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.12s, background 0.12s, border-color 0.12s;
+      position: relative;
+    }
+
+    .card:hover {
+      background: rgba(36, 40, 62, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .card:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .card.selected {
+      border-color: rgba(255, 255, 255, 0.7);
+      background: rgba(38, 42, 64, 0.55);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 24px rgba(255, 255, 255, 0.15);
+    }
+
+    .card.dragging {
+      opacity: 0.88;
+      transform: rotate(-0.4deg) scale(1.03);
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45), 0 0 18px rgba(122, 168, 255, 0.25);
+    }
+
+    .card.drag-over {
+      border-color: rgba(255, 255, 255, 0.8);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 16px var(--glow);
+    }
+
+    .card .card-title {
+      color: var(--text);
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    .card .card-meta {
+      font-size: 9.5px;
+      color: var(--overlay1);
+      margin-top: 4px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .card .status-tag {
+      font-size: 9.5px;
+      text-transform: lowercase;
+      letter-spacing: 0.3px;
+    }
+
+    .status-tag.todo {
+      color: var(--red);
+    }
+
+    .status-tag.progress {
+      color: var(--peach);
+    }
+
+    .status-tag.done {
+      color: var(--green);
+    }
+
+
+    /* ============== Habits ============== */
+    .habits {
+      grid-column: 4;
+      grid-row: 2;
+    }
+
+    .habit-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .habit-card {
+      background: var(--surface0);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border-left: 2px solid var(--teal);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+
+    .habit-card:hover {
+      background: var(--surface1);
+    }
+
+    .habit-card.selected {
+      border-left-color: var(--mauve);
+      background: var(--surface1);
+      box-shadow: 0 0 0 1px rgba(198, 160, 246, 0.4);
+    }
+
+    .habit-card.done {
+      border-left-color: var(--green);
+      opacity: 0.85;
+    }
+
+    .habit-card.done .habit-name {
+      text-decoration: line-through;
+      color: var(--overlay1);
+    }
+
+    .habit-card .habit-name {
+      font-size: 11.5px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .habit-card .habit-icon {
+      color: var(--overlay1);
+      font-size: 10px;
+    }
+
+    .habit-card.done .habit-icon {
+      color: var(--green);
+    }
+
+    .habit-card .habit-streak-num {
+      font-size: 10px;
+      color: var(--overlay1);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .habit-card.done .habit-streak-num {
+      color: var(--green);
+    }
+
+    .habit-streak-section {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--surface0);
+    }
+
+    .habit-streak-section .label {
+      font-size: 9.5px;
+      color: var(--overlay1);
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .habit-streak {
+      display: flex;
+      gap: 2px;
+      height: 18px;
+    }
+
+    .habit-streak .day {
+      flex: 1;
+      background: var(--surface0);
+      border-radius: 4px;
+      transition: background 0.3s;
+      position: relative;
+    }
+
+    .habit-streak .day.partial {
+      background: var(--surface2);
+    }
+
+    .habit-streak .day.full {
+      background: var(--green);
+    }
+
+    .habit-streak .day.today {
+      box-shadow: inset 0 0 0 1px var(--mauve);
+    }
+
+    /* burst animation when completing a habit */
+    .burst {
+      position: absolute;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .burst .particle {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: burst 0.6s ease-out forwards;
+    }
+
+    @keyframes burst {
+      0% {
+        transform: translate(0, 0) scale(1);
+        opacity: 1;
+      }
+
+      100% {
+        transform: translate(var(--dx), var(--dy)) scale(0);
+        opacity: 0;
+      }
+    }
+
+    /* ============== Terminal ============== */
+    .terminal {
+      grid-column: 1 / span 3;
+      grid-row: 3;
+      background: var(--glass-strong);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--surface0);
+      border-radius: 12px;
+      padding: 10px 14px 12px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      box-shadow: 0 0 0 1px rgba(122, 168, 255, 0.05), 0 12px 26px rgba(0, 0, 0, 0.45);
+      min-height: 180px;
+    }
+
+    .terminal-header {
+      font-size: 13px;
+      color: var(--overlay0);
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--surface0);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+
+    .terminal-content {
+      flex: 1;
+      color: var(--subtext1);
+      overflow-y: auto;
+      line-height: 1.55;
+    }
+
+    .term-line {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .term-prompt {
+      color: var(--green);
+    }
+
+    .term-arrow {
+      color: var(--mauve);
+    }
+
+    .term-key {
+      color: var(--peach);
+    }
+
+    .term-dim {
+      color: var(--overlay0);
+    }
+
+    .term-info {
+      color: var(--sapphire);
+    }
+
+    .term-warn {
+      color: var(--yellow);
+    }
+
+    .term-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 13px;
+      background: var(--mauve);
+      vertical-align: text-bottom;
+      animation: blink 1.05s steps(1) infinite;
+      margin-left: 2px;
+    }
+
+    .term-selected {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      padding: 1px 4px;
+    }
+
+    @keyframes blink {
+      50% {
+        opacity: 0;
+      }
+    }
+
+    .term-edit-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      width: 100%;
+      caret-color: var(--mauve);
+    }
+
+    /* ============== Nav helper ============== */
+    .nav-helper {
+      grid-column: 4;
+      grid-row: 3;
+    }
+
+    .nav-helper-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .key-row {
+      display: flex;
+      gap: 5px;
+    }
+
+    .key {
+      background: var(--surface0);
+      border: 1px solid var(--surface1);
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      padding: 5px 9px;
+      min-width: 26px;
+      text-align: center;
+      color: var(--subtext0);
+      font-size: 11px;
+      transition: all 0.08s;
+    }
+
+    .key.pressed {
+      background: var(--mauve);
+      color: var(--crust);
+      border-color: var(--lavender);
+      transform: translateY(1px);
+      border-bottom-width: 1px;
+    }
+
+    .key.wide {
+      padding: 5px 18px;
+    }
+
+    .nav-tip {
+      font-size: 9.5px;
+      color: var(--overlay0);
+      margin-top: 8px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .resize-handle {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 2px;
+      height: 8px;
+      cursor: ns-resize;
+      border-radius: 6px;
+      background: linear-gradient(90deg, transparent, rgba(122, 168, 255, 0.2), transparent);
+      opacity: 0.45;
+      transition: opacity 0.15s;
+    }
+
+    .resize-handle:hover {
+      opacity: 0.85;
+    }
+
+    .notes-overlay {
+      position: fixed;
+      inset: 0;
+      background: transparent;
+      backdrop-filter: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 8;
+    }
+
+    .notes-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .notes-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100vh;
+      width: min(420px, 92vw);
+      background: #000000;
+      border-left: 1px solid rgba(122, 168, 255, 0.2);
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      z-index: 9;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+    }
+
+    .notes-panel.active {
+      transform: translateX(0);
+    }
+
+    .notes-panel h3 {
+      font-size: 12.5px;
+      color: var(--subtext0);
+      margin-bottom: 10px;
+    }
+
+    .notes-panel textarea {
+      flex: 1;
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px;
+      resize: none;
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.5;
+      outline: none;
+    }
+
+    .term-status {
+      font-weight: 600;
+    }
+
+    .term-status.status-todo {
+      color: var(--red);
+    }
+
+    .term-status.status-progress {
+      color: var(--peach);
+    }
+
+    .term-status.status-done {
+      color: var(--green);
+    }
+
+    /* scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--surface1);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--surface2);
+    }
+
+    /* responsive: stack on narrow screens */
+    @media (max-width: 900px) {
+      .dashboard {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        height: auto;
+        overflow-y: auto;
+      }
+
+      html,
+      body {
+        overflow-y: auto;
+      }
+
+      .upcoming,
+      .activity,
+      .system,
+      .tokens,
+      .kanban,
+      .habits,
+      .terminal,
+      .nav-helper {
+        grid-column: 1;
+        grid-row: auto;
+      }
+
+      .kanban {
+        grid-template-columns: 1fr;
+      }
+
+      .terminal {
+        min-height: 200px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="dot-canvas"></canvas>
+
+  <div class="statusbar">
+    <div class="left">
+      <div class="seg"><span class="dot"></span><span class="k">dashboard</span><span class="v" id="sb-uptime">up
+          0m</span></div>
+      <div class="seg"><span class="k">focus</span><span class="v" id="sb-focus">none</span></div>
+    </div>
+    <div class="right">
+      <div class="seg"><span class="k">tasks</span><span class="v" id="sb-tasks">0</span></div>
+      <div class="seg"><span class="k">habits</span><span class="v" id="sb-habits">0/0</span></div>
+      <div class="seg"><span class="k">sync</span><span class="v" id="sb-sync">local</span></div>
+      <div class="seg"><span class="k">claude</span><span class="v"><a href="https://claude.ai" target="_blank"
+            rel="noreferrer">open</a></span></div>
+      <div class="seg"><span class="k">time</span><span class="v" id="sb-time">--:--</span></div>
+    </div>
+  </div>
+
+  <div class="dashboard">
+    <!-- Upcoming -->
+    <div class="panel upcoming" data-panel="upcoming" tabindex="0">
+      <div class="panel-header"><span class="title">upcoming</span><span class="meta" id="upcoming-date">apr 27</span>
+      </div>
+      <div class="events" id="events"></div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <!-- Activity (ASCII donut) -->
+    <div class="panel activity" data-panel="activity" tabindex="0">
+      <div class="panel-header"><span class="title">activity</span><span class="meta">7d</span></div>
+      <pre class="ascii-donut" id="ascii-donut"></pre>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <!-- System -->
+    <div class="panel system" data-panel="system" tabindex="0">
+      <div class="panel-header"><span class="title">sys</span><span class="meta" id="sys-host">localhost</span></div>
+      <div class="system-meters" id="system-meters"></div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <!-- Tokens / fake -->
+    <div class="panel tokens" data-panel="tokens" tabindex="0">
+      <div class="panel-header"><span class="title">tokens</span><span class="meta">24h</span></div>
+      <div class="tokens-graph">
+        <svg viewBox="0 0 200 80" preserveAspectRatio="none" id="token-graph"></svg>
+        <div class="legend">
+          <div class="item"><span class="swatch" style="background:var(--green)"></span><span>in</span></div>
+          <div class="item"><span class="swatch" style="background:var(--peach)"></span><span>out</span></div>
+        </div>
+      </div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <!-- Kanban -->
+    <div class="kanban" data-panel="kanban" tabindex="0">
+      <div class="kanban-toolbar">
+        <button class="kb-btn" id="btn-new" type="button">
+          <span class="kb-icon kb-plus" aria-hidden="true"></span>
+          <span>new task</span>
+        </button>
+        <button class="kb-btn" id="btn-shred" type="button">
+          <span class="kb-icon kb-shred" aria-hidden="true"></span>
+          <span>shred</span>
+        </button>
+        <button class="kb-btn" id="btn-archive" type="button">
+          <span class="kb-icon kb-archive" aria-hidden="true"></span>
+          <span>archive</span>
+        </button>
+      </div>
+      <div class="kanban-col" data-col="todo">
+        <div class="kanban-col-header">
+          <span class="col-title">todo</span>
+          <span class="count" data-count="todo">0</span>
+        </div>
+        <div class="kanban-cards" data-cards="todo"></div>
+      </div>
+      <div class="kanban-col" data-col="progress">
+        <div class="kanban-col-header">
+          <span class="col-title">in progress</span>
+          <span class="count" data-count="progress">0</span>
+        </div>
+        <div class="kanban-cards" data-cards="progress"></div>
+      </div>
+      <div class="kanban-col" data-col="done">
+        <div class="kanban-col-header">
+          <span class="col-title">done</span>
+          <span class="count" data-count="done">0</span>
+        </div>
+        <div class="kanban-cards" data-cards="done"></div>
+      </div>
+      <div class="resize-handle" data-resize="kanban"></div>
+    </div>
+
+    <!-- Habits -->
+    <div class="panel habits" data-panel="habits" tabindex="0">
+      <div class="panel-header"><span class="title">habits</span><span class="meta" id="habits-meta">today</span></div>
+      <div class="habit-list" id="habit-list"></div>
+      <div class="habit-streak-section">
+        <div class="label"><span>7d heatmap</span><span id="streak-pct">0%</span></div>
+        <div class="habit-streak" id="habit-streak"></div>
+      </div>
+      <div class="resize-handle" data-resize="habits"></div>
+    </div>
+
+    <!-- Terminal -->
+    <div class="terminal" data-panel="terminal" tabindex="0">
+      <div class="terminal-header">
+        <span id="terminal-title">~/dashboard $</span>
+      </div>
+      <div class="terminal-content" id="terminal-content"></div>
+      <div class="resize-handle" data-resize="terminal"></div>
+    </div>
+
+    <!-- Nav helper -->
+    <div class="panel nav-helper" data-panel="nav" tabindex="0">
+      <div class="panel-header"><span class="title">keys</span><span class="meta">help</span></div>
+      <div class="nav-helper-content">
+        <div class="key-row">
+          <div class="key" data-key="ArrowUp">&uarr;</div>
+        </div>
+        <div class="key-row">
+          <div class="key" data-key="ArrowLeft">&larr;</div>
+          <div class="key" data-key="ArrowDown">&darr;</div>
+          <div class="key" data-key="ArrowRight">&rarr;</div>
+        </div>
+        <div class="key-row" style="margin-top:4px;">
+          <div class="key wide" data-key="Enter">enter</div>
+        </div>
+        <div class="nav-tip">
+          <span style="color:var(--peach)">tab</span> switch panel<br>
+          <span style="color:var(--peach)">enter</span> edit / complete<br>
+          <span style="color:var(--peach)">esc</span> back to board<br>
+          <span style="color:var(--peach)">n</span> new task &middot; <span style="color:var(--peach)">d</span> delete
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes-overlay" id="notes-overlay"></div>
+  <div class="notes-panel" id="notes-panel">
+    <h3 id="notes-title">task notes</h3>
+    <textarea id="notes-input" placeholder="write details..."></textarea>
+  </div>
+
+  <script>
+    /* ===========================================================
+       ~ ~ ~ DOT GRID HOVER BACKGROUND (Stitch-style) ~ ~ ~
+       =========================================================== */
+    (function dotGrid() {
+      const canvas = document.getElementById('dot-canvas');
+      const ctx = canvas.getContext('2d');
+      const SPACING = 26;
+      const RADIUS_BASE = 1;
+      const RADIUS_HOVER = 2.4;
+      const HOVER_RADIUS = 130;
+      const COLOR_BASE = 'rgba(75, 81, 111, 0.35)';   // surface2 dim
+      const COLOR_HOVER = 'rgba(255, 255, 255, 1)';   // white
+      const COLOR_MID = 'rgba(180, 200, 255, 0.6)';   // cool mid
+
+      let mouse = { x: -9999, y: -9999 };
+      let dpr = window.devicePixelRatio || 1;
+      let dots = [];
+
+      function resize() {
+        dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.scale(dpr, dpr);
+        buildDots();
+      }
+      function buildDots() {
+        dots = [];
+        const cols = Math.ceil(window.innerWidth / SPACING);
+        const rows = Math.ceil(window.innerHeight / SPACING);
+        for (let i = 0; i <= cols; i++) {
+          for (let j = 0; j <= rows; j++) {
+            dots.push({ x: i * SPACING, y: j * SPACING });
+          }
+        }
+      }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function lerpColor(c1, c2, t) {
+        // c1, c2 are rgba strings -> super lazy parse
+        const p = s => s.match(/[\d.]+/g).map(Number);
+        const a = p(c1), b = p(c2);
+        return `rgba(${Math.round(lerp(a[0], b[0], t))}, ${Math.round(lerp(a[1], b[1], t))}, ${Math.round(lerp(a[2], b[2], t))}, ${lerp(a[3], b[3], t).toFixed(3)})`;
+      }
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        for (const d of dots) {
+          const dx = d.x - mouse.x;
+          const dy = d.y - mouse.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          let t = 0;
+          if (dist < HOVER_RADIUS) {
+            t = 1 - (dist / HOVER_RADIUS);
+            t = t * t; // quadratic falloff
+          }
+          const r = lerp(RADIUS_BASE, RADIUS_HOVER, t);
+          let color;
+          if (t > 0.6) color = COLOR_HOVER;
+          else if (t > 0.15) color = lerpColor(COLOR_MID, COLOR_HOVER, (t - 0.15) / 0.45);
+          else color = lerpColor(COLOR_BASE, COLOR_MID, t / 0.15);
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+        requestAnimationFrame(draw);
+      }
+      window.addEventListener('mousemove', e => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      });
+      window.addEventListener('mouseleave', () => { mouse.x = -9999; mouse.y = -9999; });
+      window.addEventListener('resize', resize);
+      resize();
+      draw();
+    })();
+
+    /* ===========================================================
+       ~ ~ ~ STATE + STORAGE ~ ~ ~
+       =========================================================== */
+    const STORAGE_KEY = 'dashboard.v1';
+
+    const defaultState = {
+      tasks: [
+        { id: 't1', title: 'wash the dishes', description: '', col: 'todo', created: Date.now() },
+        { id: 't2', title: 'finish weekly report', description: '', col: 'todo', created: Date.now() },
+        { id: 't3', title: 'review pull requests', description: '', col: 'progress', created: Date.now() },
+        { id: 't4', title: 'sketch dashboard layout', description: '', col: 'done', created: Date.now() },
+        { id: 't5', title: 'reply to professor', description: '', col: 'todo', created: Date.now() },
+        { id: 't6', title: 'refactor auth module', description: '', col: 'progress', created: Date.now() },
+      ],
+      habits: [
+        { id: 'h1', name: 'gym', icon: '◈', done: false, streak: 12, history: genHistory(12) },
+        { id: 'h2', name: 'walk 8k steps', icon: '◈', done: true, streak: 23, history: genHistory(23) },
+        { id: 'h3', name: 'cook at home', icon: '◈', done: false, streak: 5, history: genHistory(5) },
+        { id: 'h4', name: 'read 30 min', icon: '◈', done: false, streak: 8, history: genHistory(8) },
+        { id: 'h5', name: 'no doom scroll', icon: '◈', done: true, streak: 4, history: genHistory(4) },
+      ],
+      events: [
+        { time: '10:00', name: 'standup w/ team', venue: 'zoom', when: 'now' },
+        { time: '13:30', name: 'meeting prof. cm', venue: 'eng-204', when: 'later' },
+        { time: '15:00', name: 'design review', venue: 'figma', when: 'later' },
+        { time: '17:00', name: 'gym', venue: 'home', when: 'later' },
+      ],
+      lastReset: new Date().toDateString(),
+    };
+
+    function genHistory(streak) {
+      const arr = [];
+      for (let i = 0; i < 7; i++) {
+        const idx = 6 - i;
+        if (idx < streak) arr.push(idx % 3 === 0 ? 'partial' : 'full');
+        else arr.push(Math.random() > 0.6 ? (Math.random() > 0.5 ? 'full' : 'partial') : 'none');
+      }
+      return arr;
+    }
+
+    let state;
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(defaultState));
+        const parsed = JSON.parse(raw);
+        parsed.tasks = (parsed.tasks || []).map(t => ({
+          ...t,
+          description: t.description || ''
+        }));
+        // daily habit reset
+        const today = new Date().toDateString();
+        if (parsed.lastReset !== today) {
+          parsed.habits.forEach(h => {
+            if (h.done) h.streak += 1;
+            h.done = false;
+          });
+          parsed.lastReset = today;
+        }
+        return parsed;
+      } catch (e) {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+    state = load();
+
+    /* ===========================================================
+       ~ ~ ~ FOCUS / NAVIGATION ~ ~ ~
+       =========================================================== */
+    const PANEL_ORDER = ['kanban', 'habits', 'terminal', 'upcoming', 'activity', 'system', 'tokens', 'nav'];
+    let focusedPanel = 'kanban';
+    let selection = {
+      kanbanCardId: null, // currently selected card id
+      habitIdx: 0,
+      editingCardId: null, // when editing in terminal
+      termFieldIdx: 0,
+      editingField: null,
+    };
+
+    function setFocusedPanel(name) {
+      focusedPanel = name;
+      document.querySelectorAll('[data-panel]').forEach(el => {
+        el.classList.toggle('focused', el.dataset.panel === name);
+      });
+      document.getElementById('sb-focus').textContent = name;
+      renderTerminal();
+    }
+
+    document.querySelectorAll('[data-panel]').forEach(el => {
+      el.addEventListener('click', () => setFocusedPanel(el.dataset.panel));
+    });
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: UPCOMING ~ ~ ~
+       =========================================================== */
+    function renderUpcoming() {
+      const root = document.getElementById('events');
+      root.innerHTML = '';
+      state.events.forEach(ev => {
+        const div = document.createElement('div');
+        div.className = 'event' + (ev.when === 'now' ? ' now' : '');
+        div.innerHTML = `
+      <div>
+        <div class="name">${escapeHtml(ev.name)}</div>
+        <div class="venue">@ ${escapeHtml(ev.venue)}</div>
+      </div>
+      <div class="time">${escapeHtml(ev.time)}</div>
+    `;
+        root.appendChild(div);
+      });
+      const d = new Date();
+      document.getElementById('upcoming-date').textContent =
+        d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: ACTIVITY (ASCII DONUT) ~ ~ ~
+       =========================================================== */
+    const donutFrames = [
+      [
+        '   .:::::.   ',
+        ' .::     ::. ',
+        '::   ()   :: ',
+        '::   /\\   :: ',
+        ' .::     ::. ',
+        '   `:::::`   '
+      ],
+      [
+        '   .:::::.   ',
+        ' .::     ::. ',
+        '::   \\|   :: ',
+        '::    ()  :: ',
+        ' .::     ::. ',
+        '   `:::::`   '
+      ],
+      [
+        '   .:::::.   ',
+        ' .::     ::. ',
+        '::   --   :: ',
+        '::   ()   :: ',
+        ' .::     ::. ',
+        '   `:::::`   '
+      ],
+      [
+        '   .:::::.   ',
+        ' .::     ::. ',
+        '::   |/   :: ',
+        '::   ()   :: ',
+        ' .::     ::. ',
+        '   `:::::`   '
+      ]
+    ];
+    let donutIdx = 0;
+
+    function renderActivity() {
+      const root = document.getElementById('ascii-donut');
+      if (!root) return;
+      root.textContent = donutFrames[donutIdx].join('\n');
+      donutIdx = (donutIdx + 1) % donutFrames.length;
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: SYSTEM (decorative) ~ ~ ~
+       =========================================================== */
+    const sysState = { cpu: 32, ram: 58, net: 12 };
+    function renderSystem() {
+      const root = document.getElementById('system-meters');
+      root.innerHTML = `
+    <div class="meter cpu">
+      <div class="label-row"><span class="name">cpu</span><span class="val" id="cpu-val">${sysState.cpu}%</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="cpu-bar" style="width:${sysState.cpu}%"></div></div>
+    </div>
+    <div class="meter ram">
+      <div class="label-row"><span class="name">ram</span><span class="val" id="ram-val">${sysState.ram}%</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="ram-bar" style="width:${sysState.ram}%"></div></div>
+    </div>
+    <div class="meter net">
+      <div class="label-row"><span class="name">net</span><span class="val" id="net-val">${sysState.net} mb/s</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="net-bar" style="width:${Math.min(sysState.net * 4, 100)}%"></div></div>
+    </div>
+  `;
+    }
+    function tickSystem() {
+      // smooth random walk so it looks alive
+      sysState.cpu = Math.max(8, Math.min(95, sysState.cpu + (Math.random() - 0.5) * 14));
+      sysState.ram = Math.max(20, Math.min(92, sysState.ram + (Math.random() - 0.5) * 6));
+      sysState.net = Math.max(0, Math.min(25, sysState.net + (Math.random() - 0.5) * 4));
+      const cpuV = Math.round(sysState.cpu), ramV = Math.round(sysState.ram), netV = sysState.net.toFixed(1);
+      const cv = document.getElementById('cpu-val'), cb = document.getElementById('cpu-bar');
+      const rv = document.getElementById('ram-val'), rb = document.getElementById('ram-bar');
+      const nv = document.getElementById('net-val'), nb = document.getElementById('net-bar');
+      if (cv) { cv.textContent = cpuV + '%'; cb.style.width = cpuV + '%'; }
+      if (rv) { rv.textContent = ramV + '%'; rb.style.width = ramV + '%'; }
+      if (nv) { nv.textContent = netV + ' mb/s'; nb.style.width = Math.min(sysState.net * 4, 100) + '%'; }
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: TOKENS GRAPH (fake) ~ ~ ~
+       =========================================================== */
+    function renderTokens() {
+      const svg = document.getElementById('token-graph');
+      svg.innerHTML = '';
+      const w = 200, h = 80;
+      // grid lines
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        svg.innerHTML += `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#363a4f" stroke-width="0.5" stroke-dasharray="2,3"/>`;
+      }
+      // two series
+      const inSeries = [40, 55, 30, 65, 50, 70, 60, 75, 68, 82, 78, 90];
+      const outSeries = [20, 30, 22, 38, 28, 45, 35, 50, 42, 60, 55, 65];
+      const max = 100;
+      function path(arr, color, fill) {
+        const step = w / (arr.length - 1);
+        let d = '';
+        arr.forEach((v, i) => {
+          const x = i * step;
+          const y = h - (v / max) * h;
+          d += (i === 0 ? 'M' : ' L') + x.toFixed(1) + ',' + y.toFixed(1);
+        });
+        if (fill) {
+          const fillD = d + ` L${w},${h} L0,${h} Z`;
+          svg.innerHTML += `<path d="${fillD}" fill="${fill}" opacity="0.15"/>`;
+        }
+        svg.innerHTML += `<path d="${d}" stroke="${color}" stroke-width="1.4" fill="none"/>`;
+      }
+      path(inSeries, '#a6da95', '#a6da95');
+      path(outSeries, '#f5a97f', '#f5a97f');
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: KANBAN ~ ~ ~
+       =========================================================== */
+    function renderKanban() {
+      ['todo', 'progress', 'done'].forEach(col => {
+        const root = document.querySelector(`[data-cards="${col}"]`);
+        const cards = state.tasks.filter(t => t.col === col);
+        document.querySelector(`[data-count="${col}"]`).textContent = cards.length;
+        root.innerHTML = '';
+        if (!root.dataset.dragBound) {
+          root.addEventListener('dragover', e => onColumnDragOver(e, col));
+          root.addEventListener('drop', e => onColumnDrop(e, col));
+          root.dataset.dragBound = '1';
+        }
+        cards.forEach(t => {
+          const div = document.createElement('div');
+          div.className = 'card' + (selection.kanbanCardId === t.id ? ' selected' : '');
+          div.dataset.id = t.id;
+          div.setAttribute('draggable', 'true');
+          const statusLabel = t.col === 'progress' ? 'in progress' : t.col;
+          div.innerHTML = `
+        <div class="card-title">${escapeHtml(t.title)}</div>
+        <div class="card-meta">
+          <span class="status-tag ${t.col}">${statusLabel}</span>
+          <span>#${t.id}</span>
+        </div>
+      `;
+          div.addEventListener('click', e => {
+            e.stopPropagation();
+            selection.kanbanCardId = t.id;
+            setFocusedPanel('kanban');
+            renderKanban();
+            renderTerminal();
+          });
+          div.addEventListener('dragstart', onCardDragStart);
+          div.addEventListener('dragend', onCardDragEnd);
+          div.addEventListener('dragover', onCardDragOver);
+          div.addEventListener('dragleave', onCardDragLeave);
+          root.appendChild(div);
+        });
+      });
+      document.getElementById('sb-tasks').textContent = state.tasks.filter(t => t.col !== 'done').length;
+    }
+
+    let dragState = { id: null };
+
+    function onCardDragStart(e) {
+      const id = e.currentTarget.dataset.id;
+      dragState.id = id;
+      selection.kanbanCardId = id;
+      setFocusedPanel('kanban');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+      e.currentTarget.classList.add('dragging');
+    }
+
+    function onCardDragEnd(e) {
+      e.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.card.drag-over').forEach(el => el.classList.remove('drag-over'));
+      dragState.id = null;
+    }
+
+    function onCardDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function onCardDragLeave(e) {
+      e.currentTarget.classList.remove('drag-over');
+    }
+
+    function onColumnDragOver(e, col) {
+      e.preventDefault();
+      const container = e.currentTarget;
+      const dragging = container.querySelector('.dragging') || document.querySelector('.card.dragging');
+      if (!dragging) return;
+      const after = getDragAfterElement(container, e.clientY);
+      if (after == null) container.appendChild(dragging);
+      else container.insertBefore(dragging, after);
+    }
+
+    function onColumnDrop(e, col) {
+      e.preventDefault();
+      const id = dragState.id || e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      const task = state.tasks.find(t => t.id === id);
+      if (task) task.col = col;
+      const ids = Array.from(document.querySelectorAll(`[data-cards="${col}"] .card`))
+        .map(el => el.dataset.id);
+      state.tasks = reorderColumn(state.tasks, col, ids);
+      save();
+      renderKanban();
+      renderTerminal();
+    }
+
+    function getDragAfterElement(container, y) {
+      const els = Array.from(container.querySelectorAll('.card:not(.dragging)'));
+      return els.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          return { offset, element: child };
+        }
+        return closest;
+      }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
+    }
+
+    function reorderColumn(tasks, col, ids) {
+      const ordered = ids
+        .map(id => tasks.find(t => t.id === id))
+        .filter(Boolean);
+      let idx = 0;
+      return tasks.map(t => {
+        if (t.col !== col) return t;
+        return ordered[idx++] || t;
+      });
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: HABITS ~ ~ ~
+       =========================================================== */
+    function renderHabits() {
+      const root = document.getElementById('habit-list');
+      root.innerHTML = '';
+      state.habits.forEach((h, i) => {
+        const div = document.createElement('div');
+        div.className = 'habit-card' + (h.done ? ' done' : '') + (i === selection.habitIdx ? ' selected' : '');
+        div.dataset.id = h.id;
+        div.innerHTML = `
+      <div class="habit-name"><span class="habit-icon">${h.done ? '◆' : h.icon}</span>${escapeHtml(h.name)}</div>
+      <div class="habit-streak-num">${h.streak}d</div>
+    `;
+        div.addEventListener('click', e => {
+          e.stopPropagation();
+          selection.habitIdx = i;
+          setFocusedPanel('habits');
+          renderHabits();
+          renderTerminal();
+        });
+        root.appendChild(div);
+      });
+      // streak dots
+      const streakRoot = document.getElementById('habit-streak');
+      streakRoot.innerHTML = '';
+      // aggregate completion per day across habits
+      const days = 7;
+      let fullDays = 0;
+      for (let i = 0; i < days; i++) {
+        const day = document.createElement('div');
+        day.className = 'day';
+        let fullCount = 0, partialCount = 0;
+        state.habits.forEach(h => {
+          const history = (h.history || []).slice(-days);
+          const v = history[i];
+          if (v === 'full') fullCount++;
+          else if (v === 'partial') partialCount++;
+        });
+        if (fullCount >= state.habits.length * 0.6) { day.classList.add('full'); fullDays++; }
+        else if (fullCount + partialCount > 0) day.classList.add('partial');
+        if (i === days - 1) day.classList.add('today');
+        streakRoot.appendChild(day);
+      }
+      document.getElementById('streak-pct').textContent = Math.round((fullDays / days) * 100) + '%';
+      const doneCount = state.habits.filter(h => h.done).length;
+      document.getElementById('sb-habits').textContent = `${doneCount}/${state.habits.length}`;
+      document.getElementById('habits-meta').textContent = `${doneCount}/${state.habits.length} done`;
+    }
+
+    /* ===========================================================
+       ~ ~ ~ RENDER: TERMINAL ~ ~ ~
+       =========================================================== */
+    function renderTerminal() {
+      const root = document.getElementById('terminal-content');
+      const title = document.getElementById('terminal-title');
+      let lines = [];
+      if (focusedPanel === 'terminal' && selection.editingCardId) {
+        const card = state.tasks.find(x => x.id === selection.editingCardId);
+        if (!card) {
+          selection.editingCardId = null;
+          title.textContent = '~/dashboard $';
+          root.innerHTML = termLine([['dim', '  no task selected.']]);
+          return;
+        }
+        title.textContent = `~/dashboard/task/${card.id} $`;
+        const fields = ['title', 'status', 'description'];
+        const selectedField = fields[selection.termFieldIdx] || 'title';
+        const descPreview = card.description ? card.description.split('\n')[0] : '(empty)';
+        lines.push(termLine([['prompt', '$'], ['', `edit task #${card.id}`]]));
+        lines.push(termLine([
+          ['arrow', '>'],
+          [selectedField === 'title' ? 'selected' : '', 'title:'],
+          selection.editingField === 'title' ? ['edit-input', card.title] : ['', card.title || '(untitled)']
+        ]));
+        const statusLabel = card.col === 'progress' ? 'in progress' : card.col;
+        lines.push(termLine([
+          ['arrow', '>'],
+          [selectedField === 'status' ? 'selected' : '', 'status:'],
+          ['status-' + card.col, statusLabel]
+        ]));
+        lines.push(termLine([
+          ['arrow', '>'],
+          [selectedField === 'description' ? 'selected' : '', 'description:'],
+          ['', descPreview]
+        ]));
+        if (card.description) {
+          lines.push(termLineRaw(markdownToHtml(card.description)));
+        }
+        lines.push(termLine([
+          ['dim', '  '],
+          ['key', '↑ ↓'], ['dim', ' switch field  '],
+          ['key', 'enter'], ['dim', ' edit  '],
+          ['key', 'esc'], ['dim', ' back to kanban']
+        ]));
+      } else if (focusedPanel === 'kanban') {
+        title.textContent = '~/dashboard/kanban $';
+        const t = state.tasks.find(x => x.id === selection.kanbanCardId);
+        if (t) {
+          lines.push(termLine([['prompt', '$'], ['', `cat task/${t.id}`]]));
+          lines.push(termLine([['arrow', '>'], ['', 'title:'], ['', t.title]]));
+          const statusLabel = t.col === 'progress' ? 'in progress' : t.col;
+          lines.push(termLine([['arrow', '>'], ['', 'status:'], ['status-' + t.col, statusLabel]]));
+          lines.push(termLine([['arrow', '>'], ['', 'desc:'], ['dim', t.description ? '...' : '(no description yet)']]));
+          if (t.description) {
+            lines.push(termLineRaw(markdownToHtml(t.description)));
+          }
+          lines.push(termLine([
+            ['dim', '  '],
+            ['key', '← →'], ['dim', ' move col  '],
+            ['key', '↑ ↓'], ['dim', ' between cards  '],
+            ['key', 'enter'], ['dim', ' edit in terminal  '],
+            ['key', 'space'], ['dim', ' next col  '],
+            ['key', 'd'], ['dim', ' delete']
+          ]));
+        } else {
+          lines.push(termLine([['prompt', '$'], ['', 'kanban']]));
+          lines.push(termLine([['dim', '  no card selected. click one or use arrow keys.']]));
+          lines.push(termLine([['dim', '  '], ['key', 'n'], ['dim', ' new task in todo column']]));
+        }
+      } else if (focusedPanel === 'habits') {
+        title.textContent = '~/dashboard/habits $';
+        const h = state.habits[selection.habitIdx];
+        lines.push(termLine([['prompt', '$'], ['', `cat habit/${h.id}`]]));
+        lines.push(termLine([['arrow', '>'], ['', 'name:'], ['', h.name]]));
+        lines.push(termLine([['arrow', '>'], ['', 'streak:'], ['info', h.streak + ' days']]));
+        lines.push(termLine([['arrow', '>'], ['', 'today:'], [h.done ? 'info' : 'warn', h.done ? 'completed ✓' : 'pending']]));
+        lines.push(termLine([
+          ['dim', '  '],
+          ['key', '↑ ↓'], ['dim', ' between habits  '],
+          ['key', 'enter'], ['dim', ' toggle done']
+        ]));
+      } else if (focusedPanel === 'terminal') {
+        title.textContent = '~/dashboard $';
+        lines.push(termLine([['prompt', '$'], ['', 'help']]));
+        lines.push(termLine([['dim', '  global shortcuts:']]));
+        lines.push(termLine([['key', 'tab'], ['dim', '         cycle focused panel']]));
+        lines.push(termLine([['key', 'shift+tab'], ['dim', '   reverse cycle']]));
+        lines.push(termLine([['key', '1-7'], ['dim', '         jump to panel #']]));
+        lines.push(termLine([['key', 'esc'], ['dim', '         clear selection']]));
+        lines.push(termLine([['dim', '  storage: local (browser)']]));
+        lines.push(termLine([['dim', '']]));
+        lines.push(termLine([['prompt', '$'], ['dim', ' click any panel or press tab to begin'], ['cursor', '']]));
+      } else {
+        title.textContent = `~/dashboard/${focusedPanel} $`;
+        lines.push(termLine([['prompt', '$'], ['', `focus ${focusedPanel}`]]));
+        lines.push(termLine([['dim', '  '], ['key', 'tab'], ['dim', ' to switch panel  '], ['key', 'esc'], ['dim', ' to clear']]));
+      }
+      root.innerHTML = lines.join('\n');
+      // wire input editor if present
+      const inp = root.querySelector('.term-edit-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const card = state.tasks.find(x => x.id === selection.editingCardId);
+            if (card && selection.editingField === 'title') {
+              card.title = inp.value.trim() || card.title;
+            }
+            selection.editingField = null;
+            save();
+            renderKanban();
+            renderTerminal();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            selection.editingField = null;
+            renderTerminal();
+          }
+          e.stopPropagation();
+        });
+      }
+    }
+
+    function termLine(parts) {
+      const html = parts.map(([cls, txt]) => {
+        if (cls === 'edit-input') {
+          return `<input class="term-edit-input" value="${escapeHtml(txt)}" />`;
+        }
+        if (cls === 'cursor') {
+          return `<span class="term-cursor"></span>`;
+        }
+        const c = cls && cls.startsWith('status-')
+          ? `term-status ${cls}`
+          : (cls === 'selected' ? 'term-selected' : (cls ? 'term-' + cls : ''));
+        return `<span class="${c}">${escapeHtml(txt)}</span>`;
+      }).join(' ');
+      return `<div class="term-line">${html}</div>`;
+    }
+
+    function termLineRaw(html) {
+      return `<div class="term-line term-markdown">${html}</div>`;
+    }
+
+    /* ===========================================================
+       ~ ~ ~ KEY HANDLING ~ ~ ~
+       =========================================================== */
+    function flashKey(k) {
+      const map = { 'ArrowUp': 'ArrowUp', 'ArrowDown': 'ArrowDown', 'ArrowLeft': 'ArrowLeft', 'ArrowRight': 'ArrowRight', 'Enter': 'Enter' };
+      const sel = map[k];
+      if (!sel) return;
+      const el = document.querySelector(`[data-key="${sel}"]`);
+      if (!el) return;
+      el.classList.add('pressed');
+      setTimeout(() => el.classList.remove('pressed'), 120);
+    }
+
+    document.addEventListener('keydown', e => {
+      // skip if typing in editor
+      if (document.activeElement && (document.activeElement.classList.contains('term-edit-input') || document.activeElement.id === 'notes-input')) return;
+      if (e.ctrlKey && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')) {
+        e.preventDefault();
+        handleZoomKey(e.key);
+        return;
+      }
+      flashKey(e.key);
+
+      // Tab to cycle panel
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const idx = PANEL_ORDER.indexOf(focusedPanel);
+        const next = e.shiftKey
+          ? (idx - 1 + PANEL_ORDER.length) % PANEL_ORDER.length
+          : (idx + 1) % PANEL_ORDER.length;
+        setFocusedPanel(PANEL_ORDER[next]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (closeNotes(true)) {
+          return;
+        }
+        if (focusedPanel === 'terminal' && selection.editingCardId) {
+          selection.editingField = null;
+          selection.editingCardId = null;
+          setFocusedPanel('kanban');
+          return;
+        }
+        selection.kanbanCardId = null;
+        selection.editingCardId = null;
+        renderKanban();
+        renderTerminal();
+        return;
+      }
+      if (/^[1-7]$/.test(e.key)) {
+        setFocusedPanel(PANEL_ORDER[Number(e.key) - 1]);
+        return;
+      }
+
+      // panel-specific
+      if (focusedPanel === 'kanban') handleKanbanKey(e);
+      else if (focusedPanel === 'habits') handleHabitKey(e);
+      else if (focusedPanel === 'terminal') handleTerminalKey(e);
+    });
+
+    function handleKanbanKey(e) {
+      // build an ordered list of cards by column
+      const byCol = {
+        todo: state.tasks.filter(t => t.col === 'todo'),
+        progress: state.tasks.filter(t => t.col === 'progress'),
+        done: state.tasks.filter(t => t.col === 'done'),
+      };
+      let curCol = 'todo', curIdx = 0;
+      if (selection.kanbanCardId) {
+        const t = state.tasks.find(x => x.id === selection.kanbanCardId);
+        if (t) {
+          curCol = t.col;
+          curIdx = byCol[curCol].findIndex(x => x.id === t.id);
+        }
+      }
+      const cols = ['todo', 'progress', 'done'];
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const list = byCol[curCol];
+        if (list.length === 0) return;
+        curIdx = (curIdx - 1 + list.length) % list.length;
+        selection.kanbanCardId = list[curIdx].id;
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const list = byCol[curCol];
+        if (list.length === 0) return;
+        curIdx = (curIdx + 1) % list.length;
+        selection.kanbanCardId = list[curIdx].id;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        let ci = cols.indexOf(curCol);
+        for (let step = 0; step < 3; step++) {
+          ci = e.key === 'ArrowLeft' ? (ci - 1 + 3) % 3 : (ci + 1) % 3;
+          if (byCol[cols[ci]].length > 0) break;
+        }
+        const newCol = cols[ci];
+        const list = byCol[newCol];
+        if (list.length > 0) {
+          const newIdx = Math.min(curIdx, list.length - 1);
+          selection.kanbanCardId = list[newIdx].id;
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (selection.kanbanCardId) {
+          selection.editingCardId = selection.kanbanCardId;
+          selection.termFieldIdx = 0;
+          selection.editingField = null;
+          setFocusedPanel('terminal');
+        }
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        // move card to next column
+        const t = state.tasks.find(x => x.id === selection.kanbanCardId);
+        if (t) {
+          const ci = cols.indexOf(t.col);
+          t.col = cols[(ci + 1) % 3];
+          save();
+        }
+      } else if (e.key === 'n') {
+        const id = 't' + Date.now().toString(36);
+        state.tasks.push({ id, title: 'new task', description: '', col: 'todo', created: Date.now() });
+        selection.kanbanCardId = id;
+        selection.editingCardId = id;
+        selection.termFieldIdx = 0;
+        selection.editingField = null;
+        setFocusedPanel('terminal');
+        save();
+      } else if (e.key === 'd') {
+        if (selection.kanbanCardId) {
+          state.tasks = state.tasks.filter(x => x.id !== selection.kanbanCardId);
+          selection.kanbanCardId = null;
+          save();
+        }
+      } else {
+        return;
+      }
+      renderKanban();
+      renderTerminal();
+    }
+
+    function handleTerminalKey(e) {
+      if (!selection.editingCardId) return;
+      if (selection.editingField) return;
+      const fields = ['title', 'description', 'status'];
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selection.termFieldIdx = (selection.termFieldIdx - 1 + fields.length) % fields.length;
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selection.termFieldIdx = (selection.termFieldIdx + 1) % fields.length;
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const field = fields[selection.termFieldIdx];
+        const card = state.tasks.find(x => x.id === selection.editingCardId);
+        if (!card) return;
+        if (field === 'title') {
+          selection.editingField = 'title';
+        } else if (field === 'status') {
+          const cols = ['todo', 'progress', 'done'];
+          const ci = cols.indexOf(card.col);
+          card.col = cols[(ci + 1) % cols.length];
+          save();
+          renderKanban();
+        } else if (field === 'description') {
+          openNotes(card);
+        }
+      }
+      renderTerminal();
+    }
+
+    function handleHabitKey(e) {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selection.habitIdx = (selection.habitIdx - 1 + state.habits.length) % state.habits.length;
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selection.habitIdx = (selection.habitIdx + 1) % state.habits.length;
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const h = state.habits[selection.habitIdx];
+        if (!h.history || h.history.length !== 7) {
+          h.history = genHistory(h.streak).slice(-7);
+        }
+        h.done = !h.done;
+        if (h.done) {
+          // bump the last day in history to 'full'
+          h.history[h.history.length - 1] = 'full';
+          // burst animation at the habit card
+          const card = document.querySelector(`.habit-card[data-id="${h.id}"]`);
+          if (card) burstFrom(card);
+        } else {
+          h.history[h.history.length - 1] = 'none';
+        }
+        save();
+      } else {
+        return;
+      }
+      renderHabits();
+      renderTerminal();
+    }
+
+    const notesOverlay = document.getElementById('notes-overlay');
+    const notesPanel = document.getElementById('notes-panel');
+    const notesInput = document.getElementById('notes-input');
+    const notesTitle = document.getElementById('notes-title');
+
+    function openNotes(card) {
+      selection.editingField = 'description';
+      notesTitle.textContent = `notes: ${card.title || card.id}`;
+      notesInput.value = card.description || '';
+      notesOverlay.classList.add('active');
+      notesPanel.classList.add('active');
+      notesInput.focus();
+    }
+
+    function closeNotes(saveNotes) {
+      if (!notesPanel.classList.contains('active')) return false;
+      const card = state.tasks.find(x => x.id === selection.editingCardId);
+      if (saveNotes && card) {
+        card.description = notesInput.value.trim();
+        save();
+      }
+      notesOverlay.classList.remove('active');
+      notesPanel.classList.remove('active');
+      selection.editingField = null;
+      renderKanban();
+      renderTerminal();
+      return true;
+    }
+
+    notesOverlay.addEventListener('click', () => closeNotes(true));
+    notesInput.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeNotes(true);
+      }
+    });
+
+    const SIZE_KEYS = {
+      'top-row': 'dashboard.size.topRow',
+      kanban: 'dashboard.size.kanban',
+      terminal: 'dashboard.size.terminal',
+      habits: 'dashboard.size.habits',
+    };
+
+    function applySavedSizes() {
+      const topRow = localStorage.getItem(SIZE_KEYS['top-row']);
+      if (topRow) document.documentElement.style.setProperty('--top-row', topRow + 'px');
+      const kanban = localStorage.getItem(SIZE_KEYS.kanban);
+      if (kanban) document.documentElement.style.setProperty('--kanban-row', kanban + 'px');
+      const terminal = localStorage.getItem(SIZE_KEYS.terminal);
+      if (terminal) document.documentElement.style.setProperty('--terminal-row', terminal + 'px');
+      const habits = localStorage.getItem(SIZE_KEYS.habits);
+      if (habits) document.querySelector('.habits').style.height = habits + 'px';
+    }
+
+    function initResizeHandles() {
+      document.querySelectorAll('.resize-handle').forEach(handle => {
+        handle.addEventListener('mousedown', e => {
+          e.preventDefault();
+          const type = handle.dataset.resize;
+          const startY = e.clientY;
+          let startSize = 0;
+          let target;
+          if (type === 'top-row') {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--top-row').trim();
+            startSize = parseInt(raw || '160', 10);
+          } else if (type === 'kanban') {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--kanban-row').trim();
+            startSize = parseInt(raw || '360', 10);
+          } else if (type === 'terminal') {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--terminal-row').trim();
+            startSize = parseInt(raw || '200', 10);
+          } else if (type === 'habits') {
+            target = document.querySelector('.habits');
+            startSize = target.getBoundingClientRect().height;
+          }
+
+          function onMove(ev) {
+            const delta = ev.clientY - startY;
+            const next = Math.max(120, startSize + delta);
+            if (type === 'top-row') {
+              document.documentElement.style.setProperty('--top-row', next + 'px');
+              localStorage.setItem(SIZE_KEYS['top-row'], String(next));
+            } else if (type === 'kanban') {
+              document.documentElement.style.setProperty('--kanban-row', next + 'px');
+              localStorage.setItem(SIZE_KEYS.kanban, String(next));
+            } else if (type === 'terminal') {
+              document.documentElement.style.setProperty('--terminal-row', next + 'px');
+              localStorage.setItem(SIZE_KEYS.terminal, String(next));
+            } else if (target) {
+              target.style.height = next + 'px';
+              localStorage.setItem(SIZE_KEYS[type], String(next));
+            }
+          }
+
+          function onUp() {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          }
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      });
+    }
+
+    function burstFrom(el) {
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width - 20;
+      const cy = rect.top + rect.height / 2;
+      const burst = document.createElement('div');
+      burst.className = 'burst';
+      burst.style.left = cx + 'px';
+      burst.style.top = cy + 'px';
+      document.body.appendChild(burst);
+      for (let i = 0; i < 14; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const angle = (i / 14) * Math.PI * 2;
+        const dist = 20 + Math.random() * 24;
+        p.style.setProperty('--dx', (Math.cos(angle) * dist).toFixed(0) + 'px');
+        p.style.setProperty('--dy', (Math.sin(angle) * dist).toFixed(0) + 'px');
+        p.style.background = ['#a6da95', '#8bd5ca', '#c6a0f6', '#f5bde6'][i % 4];
+        burst.appendChild(p);
+      }
+      setTimeout(() => burst.remove(), 700);
+    }
+
+    /* ===========================================================
+       ~ ~ ~ STATUS BAR ~ ~ ~
+       =========================================================== */
+    const startTime = Date.now();
+    function tickStatus() {
+      const d = new Date();
+      document.getElementById('sb-time').textContent =
+        String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const up = Math.floor((Date.now() - startTime) / 1000);
+      const m = Math.floor(up / 60), s = up % 60;
+      document.getElementById('sb-uptime').textContent = `up ${m}m${String(s).padStart(2, '0')}s`;
+    }
+
+    /* ===========================================================
+       ~ ~ ~ UTIL ~ ~ ~
+       =========================================================== */
+    const ZOOM_KEY = 'dashboard.zoom';
+
+    function handleZoomKey(key) {
+      const current = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
+      let next = current;
+      if (key === '+' || key === '=') next = Math.min(1.4, current + 0.05);
+      else if (key === '-') next = Math.max(0.8, current - 0.05);
+      else if (key === '0') next = 1;
+      setZoom(next);
+    }
+
+    function setZoom(value) {
+      document.documentElement.style.setProperty('--zoom', value.toFixed(2));
+      localStorage.setItem(ZOOM_KEY, String(value.toFixed(2)));
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /* ===========================================================
+       ~ ~ ~ INIT ~ ~ ~
+       =========================================================== */
+    function renderAll() {
+      renderUpcoming();
+      renderActivity();
+      renderSystem();
+      renderTokens();
+      renderKanban();
+      renderHabits();
+      renderTerminal();
+    }
+    const savedZoom = parseFloat(localStorage.getItem(ZOOM_KEY));
+    if (!Number.isNaN(savedZoom)) setZoom(savedZoom);
+    applySavedSizes();
+    initResizeHandles();
+    renderAll();
+    setFocusedPanel('kanban');
+    setInterval(tickSystem, 1400);
+    setInterval(tickStatus, 1000);
+    tickStatus();
+  </script>
+</body>
+
+</html>

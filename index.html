@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="catppuccin-macchiato">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>~/axiom</title>
+</head>
+<body>
+
+  <canvas id="dot-canvas"></canvas>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <div class="left">
+      <div class="seg"><span class="dot"></span><span class="k">axiom</span><span class="v" id="sb-uptime">up 0m</span></div>
+      <div class="seg"><span class="k">focus</span><span class="v" id="sb-focus">none</span></div>
+      <div class="nav-links">
+        <a id="nav-dashboard">dashboard</a>
+        <a id="nav-vault">vault</a>
+      </div>
+    </div>
+    <div class="right">
+      <div class="seg"><span class="k">tasks</span><span class="v" id="sb-tasks">0</span></div>
+      <div class="seg"><span class="k">habits</span><span class="v" id="sb-habits">0/0</span></div>
+      <div class="seg"><span class="k">sync</span><span class="v" id="sb-sync">local</span></div>
+      <div class="seg"><span class="k">time</span><span class="v" id="sb-time">--:--</span></div>
+    </div>
+  </div>
+
+  <!-- Dashboard page -->
+  <div id="page-dashboard" class="page active">
+    <div class="panel upcoming" data-panel="upcoming" tabindex="0">
+      <div class="panel-header"><span class="title">upcoming</span><span class="meta" id="upcoming-date">--</span></div>
+      <div class="events" id="events"></div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <div class="panel activity" data-panel="activity" tabindex="0">
+      <div class="panel-header"><span class="title">activity</span><span class="meta">7d</span></div>
+      <pre class="ascii-donut" id="ascii-donut"></pre>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <div class="panel system" data-panel="system" tabindex="0">
+      <div class="panel-header"><span class="title">sys</span><span class="meta" id="sys-host">localhost</span></div>
+      <div class="system-meters" id="system-meters"></div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <div class="panel tokens" data-panel="tokens" tabindex="0">
+      <div class="panel-header"><span class="title">tokens</span><span class="meta">24h</span></div>
+      <div class="tokens-graph">
+        <svg viewBox="0 0 200 80" preserveAspectRatio="none" id="token-graph"></svg>
+        <div class="legend">
+          <div class="item"><span class="swatch" style="background:var(--green)"></span><span>in</span></div>
+          <div class="item"><span class="swatch" style="background:var(--peach)"></span><span>out</span></div>
+        </div>
+      </div>
+      <div class="resize-handle" data-resize="top-row"></div>
+    </div>
+
+    <div class="kanban" data-panel="kanban" tabindex="0">
+      <div class="kanban-toolbar">
+        <button class="kb-btn" id="btn-new" type="button">
+          <span class="kb-icon kb-plus" aria-hidden="true"></span><span>new task</span>
+        </button>
+        <button class="kb-btn" id="btn-shred" type="button">
+          <span class="kb-icon kb-shred" aria-hidden="true"></span><span>shred</span>
+        </button>
+        <button class="kb-btn" id="btn-archive" type="button">
+          <span class="kb-icon kb-archive" aria-hidden="true"></span><span>archive</span>
+        </button>
+      </div>
+      <div class="kanban-col" data-col="todo">
+        <div class="kanban-col-header"><span class="col-title">todo</span><span class="count" data-count="todo">0</span></div>
+        <div class="kanban-cards" data-cards="todo"></div>
+      </div>
+      <div class="kanban-col" data-col="progress">
+        <div class="kanban-col-header"><span class="col-title">in progress</span><span class="count" data-count="progress">0</span></div>
+        <div class="kanban-cards" data-cards="progress"></div>
+      </div>
+      <div class="kanban-col" data-col="done">
+        <div class="kanban-col-header"><span class="col-title">done</span><span class="count" data-count="done">0</span></div>
+        <div class="kanban-cards" data-cards="done"></div>
+      </div>
+    </div>
+
+    <div class="panel habits" data-panel="habits" tabindex="0">
+      <div class="panel-header"><span class="title">habits</span><span class="meta" id="habits-meta">today</span></div>
+      <div class="habit-list" id="habit-list"></div>
+      <div class="habit-streak-section">
+        <div class="label"><span>7d heatmap</span><span id="streak-pct">0%</span></div>
+        <div class="habit-streak" id="habit-streak"></div>
+      </div>
+      <div class="resize-handle" data-resize="habits"></div>
+    </div>
+
+    <div class="terminal" data-panel="terminal" tabindex="0">
+      <div class="terminal-header"><span id="terminal-title">~/axiom $</span></div>
+      <div class="terminal-content" id="terminal-content"></div>
+      <div class="resize-handle" data-resize="terminal"></div>
+    </div>
+
+    <div class="panel nav-helper" data-panel="nav" tabindex="0">
+      <div class="panel-header"><span class="title">keys</span><span class="meta">help</span></div>
+      <div class="nav-helper-content">
+        <div class="key-row"><div class="key" data-key="ArrowUp">&uarr;</div></div>
+        <div class="key-row">
+          <div class="key" data-key="ArrowLeft">&larr;</div>
+          <div class="key" data-key="ArrowDown">&darr;</div>
+          <div class="key" data-key="ArrowRight">&rarr;</div>
+        </div>
+        <div class="key-row" style="margin-top:4px;"><div class="key wide" data-key="Enter">enter</div></div>
+        <div class="nav-tip">
+          <span style="color:var(--peach)">tab</span> switch panel<br>
+          <span style="color:var(--peach)">enter</span> edit / complete<br>
+          <span style="color:var(--peach)">esc</span> back to board<br>
+          <span style="color:var(--peach)">n</span> new &middot; <span style="color:var(--peach)">d</span> delete
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vault page -->
+  <div id="page-vault" class="page">
+    <div id="app"></div>
+  </div>
+
+  <!-- Notes panel (shared) -->
+  <div class="notes-overlay" id="notes-overlay"></div>
+  <div class="notes-panel" id="notes-panel">
+    <h3 id="notes-title">task notes</h3>
+    <textarea id="notes-input" placeholder="write details, markdown supported..."></textarea>
+    <div class="notes-preview" id="notes-preview"></div>
+    <div class="notes-statusbar">
+      <span class="notes-mode" id="notes-mode" title="shift+tab to toggle">source</span>
+      <span class="notes-wordcount" id="notes-wordcount">0 words</span>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
